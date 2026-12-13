@@ -169,14 +169,14 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 
 <script>
 const challenges = [
- // MALUS
+  // MALUS
  {kind:"MALUS", title:"📸 PHOTO DE LA CACHETTE", text:"Envoie une photo de ta cachette au chercheure. Ne montre pas de personne ni d’information privée."},
  {kind:"MALUS", title:"📳 TON TÉLÉPHONE SONNE", text:"Ton téléphone va sonner 1 fois à partir de maintenant.(N'oublie pas de mettre la sonnerie"},
  {kind:"MALUS", title:"🗿 NE BOUGE PLUS", text:"Reste totalement immobile pendant 5 minutes. Ta cachette ne change pas !"},
  {kind:"MALUS", title:"🤫 POSITION PARTAGÉE", text:"Pendant 5 minutes, tu doit partagée en directe ta position."},
  {kind:"MALUS", title:"🔦 APPEL MAUDIT", text:"Tu seras en appel vidéo avec le chercheur pendant 5 minutes."},
  {kind:"MALUS", title:"⏱️ IMMOBILE 2 MIN", text:"Pendant 2 minutes, tu ne peux ni changer de cachette ni te déplacer."},
- {kind:"MALUS", title:"👋 FRAPPE DES MAINS", text:"Frappe des mains pendant 2 minutes."},
+ {kind:"MALUS", title:"👋 SIFFLE", text:"Fais 3 coups de sifflet de 2 seconde chacun."},
  {kind:"MALUS", title:"🔊 FAIS UN CRI", text:"Fais un cri audible depuis un endroit autorisé. Ne quitte pas ta cachette pendant 1 minute."},
  {kind:"MALUS", title:"🎤 MESSAGE VOCAL", text:"Envoie un message vocal de 3 secondes au groupe."},
  {kind:"MALUS", title:"↩️ RETOUR", text:"Va à la Villa et retourne à ta cachette ensuite."},
@@ -186,14 +186,16 @@ const challenges = [
  {kind:"MALUS", title:"🔀 CHANGEMENT", text:"Tous les joueurs changent de cachette."},
 
  // BONUS
+ {kind:"BONUS", title:"📸 FAUSSE PHOTO DE LA CACHETTE", text:"Une photo va être envoyée pou tromper le chercheur."},
  {kind:"BONUS", title:"🏃 FUITE EXPRESS", text:"Tu gagnes 60 secondes pour changer de cachette, le chercheur est immobiliser pendant 1 minute."},
  {kind:"BONUS", title:"🕵️ FAUSSE PISTE", text:"Une fausse localisation de toi peut être envoyer au chercheur."},
  {kind:"BONUS", title:"🛡️ BOUCLIER", text:"Pendant 3 minutes, ton dernier indice ne peut pas être utilisé contre toi."},
  {kind:"BONUS", title:"⏸️ PAUSE", text:"Tu peux geler le chercheur 10 seconde 1 fois dans la partie."},
  {kind:"BONUS", title:"👻 INVISIBLE", text:"Pendant 2 minutes, les chercheurs doivent ignorer ta dernière zone connue."},
  {kind:"BONUS", title:"⏳ TEMPS BONUS", text:"Ajoute 2 minutes au temps de cachette générale."},
+ {kind:"BONUS", title:"⏳ TRAITRE", text:"Choisis une personne qui dvra donner sa localisation pendant 3 minutes."},
  {kind:"BONUS", title:"🧩 TRAQUEUR", text:"Tu peux voire la position du chercheur pendant 5 minutes."},
- {kind:"BONUS", title:"🎭 DOUBLE BLUFF", text:"Donne un gage au chercheur pour le détourner."},
+ {kind:"BONUS", title:"🎭 DOUBLE BLUFF", text:"Donne un gage au chercheur pour le détourner de son objectif, il devra l'exécuter."},
  {kind:"BONUS", title:"🛡️ ANTI-REPÉRAGE", text:"Tu peux ignorer le prochain malus qui te concerne."},
  {kind:"BONUS", title:"🚪 SORTIE SECRÈTE", text:"Tu peux sortir de la zone pendant 5 minutes pour rejoindre une nouvelle cachette."},
  {kind:"BONUS", title:"🍀 CHANCE", text:"Le prochain tirage est automatiquement considéré comme un bonus."},
@@ -203,7 +205,7 @@ const challenges = [
  {kind:"DÉFI", title:"🦊 NOM DE CODE", text:"Invente un nom de code pour ta cachette et fais-le deviner."},
  {kind:"DÉFI", title:"🌲 BRUIT DE LA FORÊT", text:"Imite discrètement un animal. Les chercheurs ont une chance de deviner lequel."},
  {kind:"DÉFI", title:"📷 PHOTO INDICE", text:"Envoie une photo d’un détail de ton environnement sans révéler directement ta position."},
- {kind:"DÉFI", title:"🎤 IMITATION", text:"Envoie un vocal de 5 secondes en imitant un animal."},
+ {kind:"DÉFI", title:"🎤 IMITATION", text:"Envoie un vocal de 5 secondes en imitant un animal si le chercheur le trouve tu devra crier coucou les gens."},
  {kind:"DÉFI", title:"🧠 DEVINETTE", text:"Envoie une devinette au groupe. Si personne ne trouve, tu gagnes 1 minute."},
  {kind:"DÉFI", title:"🔢 CODE SECRET", text:"Choisis un nombre entre 1 et 20. Les chercheurs ont une seule tentative si il trouve le bon nombre tu doit aller au monument le plus proche."},
  {kind:"DÉFI", title:"🌿 INDICE NATURE", text:"Décris un élément naturel près de toi sans dire où tu es."},
