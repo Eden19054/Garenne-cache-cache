@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Garenne — Cache-Cache</title>
 <style>
 :root{
@@ -13,6 +13,7 @@
 *{box-sizing:border-box}
 body{
   margin:0; min-height:100vh; font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
   color:var(--text); background:
   radial-gradient(circle at 20% 10%,#294b32 0,transparent 32%),
   radial-gradient(circle at 90% 90%,#1d422b 0,transparent 28%),
@@ -73,6 +74,17 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .hidden{display:none!important}
 .note{font-size:12px;color:#819087;margin-top:15px}
 .toast{margin-top:12px;color:var(--danger);font-size:14px;min-height:20px}
+.history{margin-top:28px;padding-top:22px;border-top:1px solid #ffffff14}
+.history h3{margin:0 0 14px}
+.history-list{display:grid;gap:10px}
+.history-item{padding:14px 16px;border-radius:14px;background:#0a140e;border:1px solid #ffffff12}
+.history-head{display:flex;justify-content:space-between;gap:10px}
+.history-name{font-weight:800}
+.history-kind{font-size:12px;color:var(--green2);font-weight:900;letter-spacing:.1em}
+.history-title{margin-top:4px}
+.history-meta,.empty-history{font-size:13px;color:var(--muted)}
+.sync{font-size:12px;color:#819087;margin-top:6px}
+.sync.warn{color:var(--danger)}
 @keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
 @media(max-width:650px){.grid,.roles,.actions{grid-template-columns:1fr}.card{padding:25px}.topbar{align-items:flex-start}}
 </style>
@@ -117,7 +129,8 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
     <div>🎲<br><strong>TIRER</strong><small>tirages illimités</small></div>
   </div>
   <div class="counter">Tirages effectués : <strong id="count">0</strong> · illimités</div>
-  
+  <div id="syncMsg" class="sync"></div>
+
   <div id="result" class="result hidden">
     <div class="kind" id="resultKind"></div>
     <h3 id="resultTitle"></h3>
@@ -151,51 +164,53 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
   </div>
 
   <button class="secondary" id="backMenu" style="margin-top:12px">← Retour au menu</button>
+</section>
 </main>
 
 <script>
 const challenges = [
  // MALUS
  {kind:"MALUS", title:"📸 PHOTO DE LA CACHETTE", text:"Envoie une photo de ta cachette au chercheure. Ne montre pas de personne ni d’information privée."},
- {kind:"MALUS", title:"📳 TON TÉLÉPHONE SONNE", text:"Ton téléphone va sonner 1 fois à partir du moment ou tu sera dans ta cachette.(N'oublie pas de mettre la sonnerie"},
+ {kind:"MALUS", title:"📳 TON TÉLÉPHONE SONNE", text:"Ton téléphone va sonner 1 fois à partir de maintenant.(N'oublie pas de mettre la sonnerie"},
  {kind:"MALUS", title:"🗿 NE BOUGE PLUS", text:"Reste totalement immobile pendant 5 minutes. Ta cachette ne change pas !"},
  {kind:"MALUS", title:"🤫 POSITION PARTAGÉE", text:"Pendant 5 minutes, tu doit partagée en directe ta position."},
  {kind:"MALUS", title:"🔦 APPEL MAUDIT", text:"Tu seras en appel vidéo avec le chercheur pendant 5 minutes."},
  {kind:"MALUS", title:"⏱️ IMMOBILE 2 MIN", text:"Pendant 2 minutes, tu ne peux ni changer de cachette ni te déplacer."},
  {kind:"MALUS", title:"👋 FRAPPE DES MAINS", text:"Frappe des mains pendant 2 minutes."},
  {kind:"MALUS", title:"🔊 FAIS UN CRI", text:"Fais un cri audible depuis un endroit autorisé. Ne quitte pas ta cachette pendant 1 minute."},
- {kind:"MALUS", title:"🎤 SIFFLEMENT", text:"Siffle dans ton sifflet maintenant."},
+ {kind:"MALUS", title:"🎤 MESSAGE VOCAL", text:"Envoie un message vocal de 3 secondes au groupe."},
  {kind:"MALUS", title:"↩️ RETOUR", text:"Va à la Villa et retourne à ta cachette ensuite."},
- {kind:"MALUS", title:"🐢 AU RALENTI", text:"Pendant 2 minutes, si tu dois te déplacer, fais-le très lentement, tu ne doit pas courir."},
+ {kind:"MALUS", title:"🐢 AU RALENTI", text:"Pendant 2 minutes, si tu dois te déplacer, fais-le très lentement."},
  {kind:"MALUS", title:"🙈 YEUX FERMÉS", text:"Pendant 20 secondes, reste immobile les yeux fermés."},
  {kind:"MALUS", title:"🧭 DIRECTION", text:"Donne aux chercheurs le monument le plus près de toi, sans donner ta position exacte."},
  {kind:"MALUS", title:"🔀 CHANGEMENT", text:"Tous les joueurs changent de cachette."},
 
  // BONUS
- {kind:"BONUS", title:"📸 FAUSSE PHOTO DE LA CACHETTE", text:"Une photo va être envoyée pou tromper le chercheur."},
  {kind:"BONUS", title:"🏃 FUITE EXPRESS", text:"Tu gagnes 60 secondes pour changer de cachette, le chercheur est immobiliser pendant 1 minute."},
  {kind:"BONUS", title:"🕵️ FAUSSE PISTE", text:"Une fausse localisation de toi peut être envoyer au chercheur."},
- {kind:"BONUS", title:"🛡️ BOUCLIER", text:"Pendant 3 minutes, si tu est trouvé, tu peut t'échappé."},
+ {kind:"BONUS", title:"🛡️ BOUCLIER", text:"Pendant 3 minutes, ton dernier indice ne peut pas être utilisé contre toi."},
  {kind:"BONUS", title:"⏸️ PAUSE", text:"Tu peux geler le chercheur 10 seconde 1 fois dans la partie."},
+ {kind:"BONUS", title:"👻 INVISIBLE", text:"Pendant 2 minutes, les chercheurs doivent ignorer ta dernière zone connue."},
  {kind:"BONUS", title:"⏳ TEMPS BONUS", text:"Ajoute 2 minutes au temps de cachette générale."},
- {kind:"BONUS", title:"⏳ TRAITRE", text:"Choisis une personne qui devra donner sa localisation en direct pendant 3 minutes."},
  {kind:"BONUS", title:"🧩 TRAQUEUR", text:"Tu peux voire la position du chercheur pendant 5 minutes."},
- {kind:"BONUS", title:"🎭 DOUBLE BLUFF", text:"Donne un gage au chercheur pour le détourner de son objectif, il devra l'exécuter."},
+ {kind:"BONUS", title:"🎭 DOUBLE BLUFF", text:"Donne un gage au chercheur pour le détourner."},
  {kind:"BONUS", title:"🛡️ ANTI-REPÉRAGE", text:"Tu peux ignorer le prochain malus qui te concerne."},
  {kind:"BONUS", title:"🚪 SORTIE SECRÈTE", text:"Tu peux sortir de la zone pendant 5 minutes pour rejoindre une nouvelle cachette."},
+ {kind:"BONUS", title:"🍀 CHANCE", text:"Le prochain tirage est automatiquement considéré comme un bonus."},
 
  // DÉFIS
  {kind:"DÉFI", title:"📍 POSITION PARTAGÉE", text:"Si tu acceptes le défis, ta zone approximative peut être partagée pendant 15 minutes et si tu ne te fais pas trouver pendant ces 15 minutes tu auras un joker."},
  {kind:"DÉFI", title:"🦊 NOM DE CODE", text:"Invente un nom de code pour ta cachette et fais-le deviner."},
  {kind:"DÉFI", title:"🌲 BRUIT DE LA FORÊT", text:"Imite discrètement un animal. Les chercheurs ont une chance de deviner lequel."},
  {kind:"DÉFI", title:"📷 PHOTO INDICE", text:"Envoie une photo d’un détail de ton environnement sans révéler directement ta position."},
- {kind:"DÉFI", title:"🎤 IMITATION", text:"Envoie un vocal de 5 secondes en imitant un animal si le chercheur le trouve tu devra crier «coucou les gens»."},
+ {kind:"DÉFI", title:"🎤 IMITATION", text:"Envoie un vocal de 5 secondes en imitant un animal."},
  {kind:"DÉFI", title:"🧠 DEVINETTE", text:"Envoie une devinette au groupe. Si personne ne trouve, tu gagnes 1 minute."},
  {kind:"DÉFI", title:"🔢 CODE SECRET", text:"Choisis un nombre entre 1 et 20. Les chercheurs ont une seule tentative si il trouve le bon nombre tu doit aller au monument le plus proche."},
  {kind:"DÉFI", title:"🌿 INDICE NATURE", text:"Décris un élément naturel près de toi sans dire où tu es."},
- {kind:"DÉFI", title:"🎬 MINI VIDÉO", text:"Envoie une courte vidéo de l’environnement au chercheur et obtient la position du chercheur mais attention tu n'as pas le droit de bouger pendant 2 minutes."},
+ {kind:"DÉFI", title:"😶 SANS PARLER", text:"Fais deviner ton prénom uniquement avec des gestes à un coéquipier."},
+ {kind:"DÉFI", title:"🎬 MINI VIDÉO", text:"Si tu le souhaites, envoie une courte vidéo de l’environnement au chercheur et obtient la position du chercheur mais attention tu n'as pas le droit de bouger pendant 2 minutes."},
  {kind:"DÉFI", title:"🕶️ CAMOUFLAGE", text:"Trouve un détail autour de toi qui pourrait te servir de camouflage et décris-le."},
- {kind:"DÉFI", title:"📍 ZONE APPROXIMATIVE", text:"Partage uniquement une zone approximative, jamais une adresse précise."},
+ {kind:"DÉFI", title:"📍 ZONE APPROXIMATIVE", text:"Si tu es d’accord, partage uniquement une zone approximative, jamais une adresse précise."},
  {kind:"DÉFI", title:"🎲 PAIR OU IMPAIR", text:"Choisis pair ou impair avant un nombre aléatoire. Si tu gagnes, tu obtiens 1 minute bonus."}
 ];
 
@@ -208,11 +223,63 @@ document.querySelectorAll(".role").forEach(b=>{
   });
 });
 
+// ---- Stockage ----
+// ============================================================
+//  ÉTAPE À FAIRE : colle ici les deux informations de ton projet Supabase
+//  (Project URL et clé "publishable" / "anon")
+// ============================================================
+const SUPABASE_URL="https://dgadwrbduthmuuujgvju.supabase.co/rest/v1/";
+const SUPABASE_KEY="sb_publishable_pi8vaaU177PBAXAWjIWC0g_s-CCIFtS";
+
+// Si les deux sont renseignés, les tirages sont partagés entre tous les appareils.
+// Sinon, comme avant : stockage local sur l'appareil.
+let cloudOk=false, cloudDraws=[], cloudLimit=0, pending=[], pollTimer=null;
+
+function dbReady(){
+  return SUPABASE_URL.indexOf("https://")===0 && SUPABASE_KEY.indexOf("COLLE")!==0;
+}
+
+function api(method,path,body,extra){
+  const headers={"apikey":SUPABASE_KEY,"Content-Type":"application/json"};
+  if(SUPABASE_KEY.indexOf("eyJ")===0) headers["Authorization"]="Bearer "+SUPABASE_KEY;
+  if(extra) Object.assign(headers,extra);
+  return fetch(SUPABASE_URL.replace(/\/+$/,"")+"/rest/v1"+path,{
+    method:method,
+    headers:headers,
+    body:body===undefined ? undefined : JSON.stringify(body)
+  }).then(r=>{
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    return r.text().then(t=>t ? JSON.parse(t) : null);
+  });
+}
+
+// Correspondance entre le jeu et les colonnes de la table "draws".
+function toRow(e){
+  return {id:e.id,gk:e.gk,first_name:e.first,last_name:e.last,kind:e.kind,title:e.title,draw_time:e.time,ts:e.ts};
+}
+function fromRow(r){
+  return {id:r.id,gk:r.gk,first:r.first_name,last:r.last_name,kind:r.kind,title:r.title,time:r.draw_time,ts:Number(r.ts)};
+}
+
+function gameKey(){
+  return gameCode.toUpperCase().replace(/[^A-Z0-9_-]/g,"_");
+}
+
+function setSync(text,warn){
+  const el=document.getElementById("syncMsg");
+  el.textContent=text;
+  el.classList.toggle("warn",!!warn);
+}
+
 function historyKey(){
   return `garenne-history-${gameCode.toUpperCase()}`;
 }
 
 function getHistory(){
+  if(cloudOk){
+    return cloudDraws.slice().sort((a,b)=>a.ts-b.ts)
+      .map((d,i)=>Object.assign({},d,{number:i+1}));
+  }
   try{
     return JSON.parse(localStorage.getItem(historyKey()) || "[]");
   }catch(e){
@@ -221,7 +288,7 @@ function getHistory(){
 }
 
 function saveHistory(history){
-  localStorage.setItem(historyKey(), JSON.stringify(history.slice(-100)));
+  try{ localStorage.setItem(historyKey(), JSON.stringify(history.slice(-100))); }catch(e){}
 }
 
 function limitKey(){
@@ -229,8 +296,89 @@ function limitKey(){
 }
 
 function getDrawLimit(){
-  const value=parseInt(localStorage.getItem(limitKey()) || "0",10);
+  if(cloudOk) return cloudLimit;
+  let raw="0";
+  try{ raw=localStorage.getItem(limitKey()) || "0"; }catch(e){}
+  const value=parseInt(raw,10);
   return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function refreshAll(){
+  renderHistory();
+  updateDrawButton();
+}
+
+function stopSync(){
+  clearInterval(pollTimer);
+  pollTimer=null;
+  cloudDraws=[];
+  cloudLimit=0;
+  pending=[];
+  cloudOk=false;
+  setSync("");
+}
+
+// Va chercher l'état de la partie sur la base (toutes les 3 secondes).
+function poll(gk){
+  Promise.all([
+    api("GET","/draws?gk=eq."+gk+"&select=*"),
+    api("GET","/games?gk=eq."+gk+"&select=max_draws")
+  ]).then(res=>{
+    if(gk!==gameKey()) return;
+    const draws=(res[0] || []).map(fromRow);
+    const have=new Set(draws.map(d=>d.id));
+    pending.forEach(d=>{ if(!have.has(d.id)) draws.push(d); });
+    cloudDraws=draws;
+    const v=res[1] && res[1][0] ? parseInt(res[1][0].max_draws,10) : 0;
+    cloudLimit=Number.isFinite(v) && v>0 ? v : 0;
+    setSync("● Partie synchronisée entre les appareils");
+    refreshAll();
+  }).catch(()=>{
+    setSync("Connexion impossible… nouvel essai dans quelques secondes.",true);
+  });
+}
+
+function startSync(){
+  stopSync();
+  if(!gameCode) return;
+  if(!dbReady()){
+    setSync("Mode local : les tirages restent sur cet appareil.");
+    return;
+  }
+  cloudOk=true;
+  const gk=gameKey();
+  poll(gk);
+  pollTimer=setInterval(()=>poll(gk),3000);
+}
+
+function recordDraw(c){
+  const entry={
+    first:playerFirst,
+    last:playerLast,
+    kind:c.kind,
+    title:c.title,
+    time:new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}),
+    ts:Date.now()
+  };
+  if(cloudOk){
+    entry.id=(crypto.randomUUID ? crypto.randomUUID() : String(entry.ts)+Math.random().toString(16).slice(2));
+    entry.gk=gameKey();
+    cloudDraws.push(entry);
+    pending.push(entry);
+    api("POST","/draws",toRow(entry),{"Prefer":"return=minimal"}).then(()=>{
+      pending=pending.filter(d=>d.id!==entry.id);
+    }).catch(()=>{
+      pending=pending.filter(d=>d.id!==entry.id);
+      cloudDraws=cloudDraws.filter(d=>d.id!==entry.id);
+      setSync("⚠️ Tirage non enregistré : vérifie la connexion et les règles de la base.",true);
+      refreshAll();
+    });
+  }else{
+    const history=getHistory();
+    entry.number=history.length+1;
+    history.push(entry);
+    saveHistory(history);
+  }
 }
 
 function saveDrawLimit(){
@@ -243,9 +391,19 @@ function saveDrawLimit(){
     return;
   }
 
-  drawLimit=value;
-  localStorage.setItem(limitKey(), String(value));
-  msg.textContent=`Limite enregistrée : ${value} tirage${value>1?"s":""} maximum par joueur.`;
+  const ok=()=>{
+    drawLimit=value;
+    msg.textContent=`Limite enregistrée : ${value} tirage${value>1?"s":""} maximum par joueur.`;
+  };
+
+  if(cloudOk){
+    api("POST","/games?on_conflict=gk",{gk:gameKey(),max_draws:value},{"Prefer":"resolution=merge-duplicates,return=minimal"})
+      .then(()=>{ cloudLimit=value; ok(); refreshAll(); })
+      .catch(()=>{ msg.textContent="Enregistrement impossible : vérifie la connexion et les règles de la base."; });
+  }else{
+    try{ localStorage.setItem(limitKey(), String(value)); }catch(e){}
+    ok();
+  }
 }
 
 function getPlayerDrawCount(){
@@ -280,32 +438,47 @@ function updateDrawButton(){
   }
 }
 
+let resetArmed=false, resetTimer=null;
+const RESET_LABEL="🗑️ Réinitialiser la partie";
+
 function resetGameAdmin(){
   if(!historyAdmin || !gameCode) return;
+  const btn=document.getElementById("resetGameAdmin");
 
-  const confirmed = confirm(
-    `Réinitialiser la partie ${gameCode} ?\\n\\n` +
-    "Cela supprimera tous les tirages enregistrés et la limite de tirages.\\n" +
-    "Cette action est irréversible."
-  );
+  // Double appui pour confirmer (les fenêtres de confirmation ne marchent pas partout).
+  if(!resetArmed){
+    resetArmed=true;
+    btn.textContent="⚠️ Appuie encore pour confirmer (irréversible)";
+    clearTimeout(resetTimer);
+    resetTimer=setTimeout(()=>{ resetArmed=false; btn.textContent=RESET_LABEL; },4000);
+    return;
+  }
+  resetArmed=false;
+  clearTimeout(resetTimer);
+  btn.textContent=RESET_LABEL;
 
-  if(!confirmed) return;
+  const done=()=>{
+    drawLimit=0;
+    used=0;
+    lastIndex=-1;
 
-  localStorage.removeItem(historyKey());
-  localStorage.removeItem(limitKey());
+    document.getElementById("drawLimit").value="";
+    document.getElementById("limitMsg").textContent="Partie réinitialisée : aucune limite de tirages.";
+    document.getElementById("resetGameMsg").textContent=
+      `La partie ${gameCode} a été réinitialisée.`;
 
-  drawLimit=0;
-  used=0;
-  lastIndex=-1;
+    refreshAll();
+    document.getElementById("count").textContent="0";
+  };
 
-  document.getElementById("drawLimit").value="";
-  document.getElementById("limitMsg").textContent="Partie réinitialisée : aucune limite de tirages.";
-  document.getElementById("resetGameMsg").textContent=
-    `La partie ${gameCode} a été réinitialisée.`;
-
-  renderHistory();
-  updateDrawButton();
-  document.getElementById("count").textContent="0";
+  if(cloudOk){
+    Promise.all([api("DELETE","/draws?gk=eq."+gameKey()),api("DELETE","/games?gk=eq."+gameKey())])
+      .then(()=>{ cloudDraws=[]; cloudLimit=0; pending=[]; done(); })
+      .catch(()=>{ document.getElementById("resetGameMsg").textContent="Réinitialisation impossible : vérifie la connexion."; });
+  }else{
+    try{ localStorage.removeItem(historyKey()); localStorage.removeItem(limitKey()); }catch(e){}
+    done();
+  }
 }
 
 function renderHistory(){
@@ -320,7 +493,8 @@ function renderHistory(){
 
   panel.classList.remove("hidden");
   drawLimit=getDrawLimit();
-  document.getElementById("drawLimit").value=drawLimit || "";
+  const limitInput=document.getElementById("drawLimit");
+  if(document.activeElement!==limitInput) limitInput.value=drawLimit || "";
   document.getElementById("limitMsg").textContent=drawLimit
     ? `Limite actuelle : ${drawLimit} tirage${drawLimit>1?"s":""} par joueur.`
     : "Aucune limite définie pour cette partie.";
@@ -375,6 +549,7 @@ function join(){
     ?"Trouve ta cachette et utilise le tirage mystère autant de fois que tu veux !"
     :"Prépare ta recherche et utilise le tirage mystère autant de fois que tu veux !";
 
+  startSync();
   drawLimit=getDrawLimit();
   renderHistory();
   updateDrawButton();
@@ -405,21 +580,9 @@ function draw(){
   document.getElementById("result").classList.remove("hidden");
 
   // Enregistre le tirage avec l'identité du joueur et le code de partie.
-  const history=getHistory();
-
   // Le compte 14 / 14 sert uniquement à consulter l'historique :
   // ses propres clics ne sont pas ajoutés à l'historique.
-  if(!historyAdmin){
-    history.push({
-      first:playerFirst,
-      last:playerLast,
-      kind:c.kind,
-      title:c.title,
-      number:history.length+1,
-      time:new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})
-    });
-    saveHistory(history);
-  }
+  if(!historyAdmin) recordDraw(c);
   renderHistory();
   updateDrawButton();
 
@@ -441,6 +604,7 @@ document.getElementById("backMenu").onclick=()=>{
   lastIndex=-1;
   playerFirst="";
   playerLast="";
+  stopSync();
   gameCode="";
   historyAdmin=false;
   drawLimit=0;
@@ -456,7 +620,7 @@ document.getElementById("backMenu").onclick=()=>{
   document.getElementById("game").classList.add("hidden");
 
   document.querySelectorAll(".role").forEach(x=>x.classList.toggle("active",x.dataset.role==="hide"));
-  window.scrollTo({top:0,behavior:"smooth"})
+  window.scrollTo({top:0,behavior:"smooth"});
 };
 
 document.getElementById("reset").onclick=()=>{
@@ -467,6 +631,7 @@ document.getElementById("reset").onclick=()=>{
   lastIndex=-1;
   playerFirst="";
   playerLast="";
+  stopSync();
   gameCode="";
   historyAdmin=false;
 
