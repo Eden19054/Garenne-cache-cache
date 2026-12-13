@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Garenne — Cache-Cache</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
 :root{
   --bg:#0d1712; --panel:#16251c; --panel2:#1e3225; --green:#8fca78;
@@ -85,6 +86,8 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .history-meta,.empty-history{font-size:13px;color:var(--muted)}
 .sync{font-size:12px;color:#819087;margin-top:6px}
 .sync.warn{color:var(--danger)}
+.leaflet-tooltip{background:#0c160e;color:#f4f7f0;border:1px solid #ffffff22;font-weight:700}
+.leaflet-container{font-family:inherit}
 @keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
 @media(max-width:650px){.grid,.roles,.actions{grid-template-columns:1fr}.card{padding:25px}.topbar{align-items:flex-start}}
 </style>
@@ -130,6 +133,10 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
   </div>
   <div class="counter">Tirages effectués : <strong id="count">0</strong> · illimités</div>
   <div id="syncMsg" class="sync"></div>
+  <div id="shareBox" class="field" style="margin-top:16px">
+    <button id="shareBtn" type="button" class="secondary">Partager ma position avec l’administrateur</button>
+    <div id="shareMsg" class="note">Seul l’administrateur de la partie peut voir ta position, tant que le partage est activé.</div>
+  </div>
 
   <div id="result" class="result hidden">
     <div class="kind" id="resultKind"></div>
@@ -143,6 +150,17 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 
   <div id="historyPanel" class="history hidden">
     <h3>📜 Tirages de la partie</h3>
+
+    <div id="mapBox" class="field" style="margin-bottom:18px">
+      <label for="adminCode">Carte des joueurs</label>
+      <div style="display:flex;gap:10px">
+        <input id="adminCode" type="password" placeholder="Code administrateur" autocomplete="off">
+        <button id="showMap" type="button" style="width:auto;white-space:nowrap">Afficher</button>
+      </div>
+      <div id="mapMsg" class="note"></div>
+      <div id="map" class="hidden" style="height:340px;border-radius:14px;overflow:hidden;border:1px solid #ffffff16;margin-top:6px"></div>
+      <div id="posList" class="note"></div>
+    </div>
 
     <div id="adminLimitBox" class="field" style="margin-bottom:16px">
       <label for="drawLimit">🎯 Nombre maximum de tirages par joueur</label>
@@ -169,14 +187,14 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 
 <script>
 const challenges = [
-  // MALUS
+ // MALUS
  {kind:"MALUS", title:"📸 PHOTO DE LA CACHETTE", text:"Envoie une photo de ta cachette au chercheure. Ne montre pas de personne ni d’information privée."},
  {kind:"MALUS", title:"📳 TON TÉLÉPHONE SONNE", text:"Ton téléphone va sonner 1 fois à partir de maintenant.(N'oublie pas de mettre la sonnerie"},
  {kind:"MALUS", title:"🗿 NE BOUGE PLUS", text:"Reste totalement immobile pendant 5 minutes. Ta cachette ne change pas !"},
  {kind:"MALUS", title:"🤫 POSITION PARTAGÉE", text:"Pendant 5 minutes, tu doit partagée en directe ta position."},
  {kind:"MALUS", title:"🔦 APPEL MAUDIT", text:"Tu seras en appel vidéo avec le chercheur pendant 5 minutes."},
  {kind:"MALUS", title:"⏱️ IMMOBILE 2 MIN", text:"Pendant 2 minutes, tu ne peux ni changer de cachette ni te déplacer."},
- {kind:"MALUS", title:"👋 SIFFLE", text:"Fais 3 coups de sifflet de 2 seconde chacun."},
+ {kind:"MALUS", title:"👋 FRAPPE DES MAINS", text:"Frappe des mains pendant 2 minutes."},
  {kind:"MALUS", title:"🔊 FAIS UN CRI", text:"Fais un cri audible depuis un endroit autorisé. Ne quitte pas ta cachette pendant 1 minute."},
  {kind:"MALUS", title:"🎤 MESSAGE VOCAL", text:"Envoie un message vocal de 3 secondes au groupe."},
  {kind:"MALUS", title:"↩️ RETOUR", text:"Va à la Villa et retourne à ta cachette ensuite."},
@@ -186,16 +204,14 @@ const challenges = [
  {kind:"MALUS", title:"🔀 CHANGEMENT", text:"Tous les joueurs changent de cachette."},
 
  // BONUS
- {kind:"BONUS", title:"📸 FAUSSE PHOTO DE LA CACHETTE", text:"Une photo va être envoyée pou tromper le chercheur."},
  {kind:"BONUS", title:"🏃 FUITE EXPRESS", text:"Tu gagnes 60 secondes pour changer de cachette, le chercheur est immobiliser pendant 1 minute."},
  {kind:"BONUS", title:"🕵️ FAUSSE PISTE", text:"Une fausse localisation de toi peut être envoyer au chercheur."},
  {kind:"BONUS", title:"🛡️ BOUCLIER", text:"Pendant 3 minutes, ton dernier indice ne peut pas être utilisé contre toi."},
  {kind:"BONUS", title:"⏸️ PAUSE", text:"Tu peux geler le chercheur 10 seconde 1 fois dans la partie."},
  {kind:"BONUS", title:"👻 INVISIBLE", text:"Pendant 2 minutes, les chercheurs doivent ignorer ta dernière zone connue."},
  {kind:"BONUS", title:"⏳ TEMPS BONUS", text:"Ajoute 2 minutes au temps de cachette générale."},
- {kind:"BONUS", title:"⏳ TRAITRE", text:"Choisis une personne qui dvra donner sa localisation pendant 3 minutes."},
  {kind:"BONUS", title:"🧩 TRAQUEUR", text:"Tu peux voire la position du chercheur pendant 5 minutes."},
- {kind:"BONUS", title:"🎭 DOUBLE BLUFF", text:"Donne un gage au chercheur pour le détourner de son objectif, il devra l'exécuter."},
+ {kind:"BONUS", title:"🎭 DOUBLE BLUFF", text:"Donne un gage au chercheur pour le détourner."},
  {kind:"BONUS", title:"🛡️ ANTI-REPÉRAGE", text:"Tu peux ignorer le prochain malus qui te concerne."},
  {kind:"BONUS", title:"🚪 SORTIE SECRÈTE", text:"Tu peux sortir de la zone pendant 5 minutes pour rejoindre une nouvelle cachette."},
  {kind:"BONUS", title:"🍀 CHANCE", text:"Le prochain tirage est automatiquement considéré comme un bonus."},
@@ -205,7 +221,7 @@ const challenges = [
  {kind:"DÉFI", title:"🦊 NOM DE CODE", text:"Invente un nom de code pour ta cachette et fais-le deviner."},
  {kind:"DÉFI", title:"🌲 BRUIT DE LA FORÊT", text:"Imite discrètement un animal. Les chercheurs ont une chance de deviner lequel."},
  {kind:"DÉFI", title:"📷 PHOTO INDICE", text:"Envoie une photo d’un détail de ton environnement sans révéler directement ta position."},
- {kind:"DÉFI", title:"🎤 IMITATION", text:"Envoie un vocal de 5 secondes en imitant un animal si le chercheur le trouve tu devra crier coucou les gens."},
+ {kind:"DÉFI", title:"🎤 IMITATION", text:"Envoie un vocal de 5 secondes en imitant un animal."},
  {kind:"DÉFI", title:"🧠 DEVINETTE", text:"Envoie une devinette au groupe. Si personne ne trouve, tu gagnes 1 minute."},
  {kind:"DÉFI", title:"🔢 CODE SECRET", text:"Choisis un nombre entre 1 et 20. Les chercheurs ont une seule tentative si il trouve le bon nombre tu doit aller au monument le plus proche."},
  {kind:"DÉFI", title:"🌿 INDICE NATURE", text:"Décris un élément naturel près de toi sans dire où tu es."},
@@ -230,7 +246,7 @@ document.querySelectorAll(".role").forEach(b=>{
 //  ÉTAPE À FAIRE : colle ici les deux informations de ton projet Supabase
 //  (Project URL et clé "publishable" / "anon")
 // ============================================================
-const SUPABASE_URL="https://dgadwrbduthmuuujgvju.supabase.co".trim();
+const SUPABASE_URL="https://dgadwrbduthmuuujgvju.supabase.co/rest/v1/".trim();
 const SUPABASE_KEY="sb_publishable_pi8vaaU177PBAXAWjIWC0g_s-CCIFtS".trim();
 
 // Si les deux sont renseignés, les tirages sont partagés entre tous les appareils.
@@ -311,6 +327,9 @@ function refreshAll(){
 }
 
 function stopSync(){
+  stopShare();
+  stopMap();
+  document.getElementById("adminCode").value="";
   clearInterval(pollTimer);
   pollTimer=null;
   cloudDraws=[];
@@ -474,7 +493,7 @@ function resetGameAdmin(){
   };
 
   if(cloudOk){
-    Promise.all([api("DELETE","/draws?gk=eq."+gameKey()),api("DELETE","/games?gk=eq."+gameKey())])
+    Promise.all([api("DELETE","/draws?gk=eq."+gameKey()),api("DELETE","/games?gk=eq."+gameKey()),adminCode ? rpc("clear_positions",{p_gk:gameKey(),p_code:adminCode}).catch(()=>null) : null])
       .then(()=>{ cloudDraws=[]; cloudLimit=0; pending=[]; done(); })
       .catch(()=>{ document.getElementById("resetGameMsg").textContent="Réinitialisation impossible : vérifie la connexion."; });
   }else{
@@ -551,6 +570,7 @@ function join(){
     ?"Trouve ta cachette et utilise le tirage mystère autant de fois que tu veux !"
     :"Prépare ta recherche et utilise le tirage mystère autant de fois que tu veux !";
 
+  document.getElementById("shareBox").classList.toggle("hidden",historyAdmin);
   startSync();
   drawLimit=getDrawLimit();
   renderHistory();
@@ -650,6 +670,142 @@ document.getElementById("reset").onclick=()=>{
   document.querySelectorAll(".role").forEach(x=>x.classList.toggle("active",x.dataset.role==="hide"));
   window.scrollTo({top:0,behavior:"smooth"});
 };
+
+// ============================================================
+//  LOCALISATION
+//  Les joueurs partagent leur position (si ils le décident) ; seul
+//  l'administrateur, avec son code secret, peut la lire sur la carte.
+//  Tout passe par des fonctions Supabase protégées (voir le SQL).
+// ============================================================
+let share={pid:null,watch:null,last:0};
+let adminCode="", map=null, markers=null, mapFitted=false, posTimer=null;
+const SHARE_LABEL="Partager ma position avec l’administrateur";
+const SHARE_NOTE="Seul l’administrateur de la partie peut voir ta position, tant que le partage est activé.";
+
+function rpc(name,args){ return api("POST","/rpc/"+name,args); }
+
+function deviceId(){
+  let id="";
+  try{
+    id=localStorage.getItem("garenne-device") || "";
+    if(!id){
+      id=(crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random().toString(16).slice(2));
+      localStorage.setItem("garenne-device",id);
+    }
+  }catch(e){}
+  return id || String(Date.now())+Math.random().toString(16).slice(2);
+}
+
+function startShare(){
+  const msg=document.getElementById("shareMsg");
+  if(!cloudOk){ msg.textContent="Le partage de position nécessite la synchronisation Supabase."; return; }
+  if(!navigator.geolocation){ msg.textContent="La localisation n’est pas disponible sur cet appareil."; return; }
+  share.pid=gameKey()+"-"+deviceId();
+  share.last=0;
+  document.getElementById("shareBtn").textContent="Arrêter le partage de ma position";
+  msg.textContent="Recherche de ta position…";
+  share.watch=navigator.geolocation.watchPosition(pos=>{
+    const now=Date.now();
+    if(now-share.last<8000) return;
+    share.last=now;
+    const acc=Math.round(pos.coords.accuracy || 0);
+    rpc("share_position",{
+      p_pid:share.pid,p_gk:gameKey(),p_first:playerFirst,p_last:playerLast,p_role:role,
+      p_lat:pos.coords.latitude,p_lng:pos.coords.longitude,p_acc:acc
+    }).then(()=>{
+      msg.textContent="Position partagée avec l’administrateur (précision environ "+acc+" m).";
+    }).catch(()=>{
+      msg.textContent="Envoi impossible : la configuration de Supabase n’est pas terminée.";
+    });
+  },err=>{
+    stopShare(false);
+    document.getElementById("shareMsg").textContent = err.code===1
+      ? "Autorisation refusée : active la localisation pour ce site dans les réglages du navigateur."
+      : "Position introuvable pour le moment.";
+  },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+
+function stopShare(clear){
+  if(share.watch!==null){ navigator.geolocation.clearWatch(share.watch); share.watch=null; }
+  if(clear!==false && share.pid){ rpc("stop_share",{p_pid:share.pid}).catch(()=>{}); }
+  share.pid=null;
+  document.getElementById("shareBtn").textContent=SHARE_LABEL;
+  document.getElementById("shareMsg").textContent=SHARE_NOTE;
+}
+
+function loadLeaflet(cb){
+  if(window.L){ cb(); return; }
+  const sc=document.createElement("script");
+  sc.src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js";
+  sc.onload=cb;
+  sc.onerror=()=>{ document.getElementById("mapMsg").textContent="Impossible de charger la carte (connexion ?)."; };
+  document.head.appendChild(sc);
+}
+
+function stopMap(){
+  clearInterval(posTimer);
+  posTimer=null;
+  adminCode="";
+  mapFitted=false;
+  if(map){ map.remove(); map=null; markers=null; }
+  document.getElementById("map").classList.add("hidden");
+  document.getElementById("posList").innerHTML="";
+}
+
+function showMap(){
+  const msg=document.getElementById("mapMsg");
+  const code=document.getElementById("adminCode").value.trim();
+  if(!code){ msg.textContent="Entre le code administrateur."; return; }
+  if(!cloudOk){ msg.textContent="La carte nécessite la synchronisation Supabase."; return; }
+  msg.textContent="Chargement…";
+  loadLeaflet(()=>{
+    adminCode=code;
+    mapFitted=false;
+    const el=document.getElementById("map");
+    el.classList.remove("hidden");
+    if(!map){
+      map=L.map(el).setView([46.6,2.4],5);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+      markers=L.layerGroup().addTo(map);
+    }
+    map.invalidateSize();
+    clearInterval(posTimer);
+    posTimer=setInterval(pollPositions,5000);
+    pollPositions();
+  });
+}
+
+function pollPositions(){
+  if(!adminCode || !map) return;
+  rpc("get_positions",{p_gk:gameKey(),p_code:adminCode}).then(rows=>{
+    if(!map) return;
+    rows=rows || [];
+    markers.clearLayers();
+    const pts=[], lines=[], now=Date.now();
+    rows.forEach(r=>{
+      const age=Math.max(0,Math.round((now-Number(r.ts))/60000));
+      const color=r.role==="seek" ? "#e8a33d" : "#8fca78";
+      const name=r.first_name+" "+r.last_name;
+      L.circleMarker([r.lat,r.lng],{radius:9,color:"#0c160e",weight:2,fillColor:color,fillOpacity:age>=3?0.45:0.95})
+        .addTo(markers).bindTooltip(escapeHtml(name),{permanent:true,direction:"top",offset:[0,-8]});
+      if(r.acc>0) L.circle([r.lat,r.lng],{radius:r.acc,color:color,weight:1,fillOpacity:0.08}).addTo(markers);
+      pts.push([r.lat,r.lng]);
+      lines.push(escapeHtml(name)+" ("+(r.role==="seek"?"chercheur":"caché")+") · il y a "+age+" min · ± "+r.acc+" m");
+    });
+    document.getElementById("posList").innerHTML=lines.length ? lines.join("<br>") : "Aucun joueur ne partage sa position pour le moment.";
+    document.getElementById("mapMsg").textContent="";
+    if(pts.length && !mapFitted){ map.fitBounds(pts,{padding:[40,40],maxZoom:17}); mapFitted=true; }
+  }).catch(e=>{
+    const m=String(e && e.message);
+    stopMap();
+    document.getElementById("mapMsg").textContent = m.indexOf("400")>-1
+      ? "Code administrateur incorrect."
+      : "Carte indisponible ("+m+") : vérifie que le SQL de localisation a bien été exécuté dans Supabase.";
+  });
+}
+
+document.getElementById("shareBtn").onclick=()=>{ share.watch===null ? startShare() : stopShare(); };
+document.getElementById("showMap").onclick=showMap;
 </script>
 </body>
 </html>
