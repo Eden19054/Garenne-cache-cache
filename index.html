@@ -144,6 +144,17 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
   <div id="historyPanel" class="history hidden">
     <h3>📜 Tirages de la partie</h3>
 
+    <div id="partBox" class="field" style="margin-bottom:18px">
+      <label>Liste des participants</label>
+      <div class="grid">
+        <input id="partFirst" placeholder="Prénom" autocomplete="off">
+        <input id="partLast" placeholder="Nom" autocomplete="off">
+      </div>
+      <button id="addPart" type="button" style="margin-top:8px">Ajouter à la liste</button>
+      <div id="partMsg" class="note"></div>
+      <div id="partList" class="history-list"></div>
+    </div>
+
     <div id="adminLimitBox" class="field" style="margin-bottom:16px">
       <label for="drawLimit">🎯 Nombre maximum de tirages par joueur</label>
       <div style="display:flex;gap:10px">
@@ -311,6 +322,7 @@ function refreshAll(){
 }
 
 function stopSync(){
+  participants=[];
   clearInterval(pollTimer);
   pollTimer=null;
   cloudDraws=[];
@@ -324,9 +336,17 @@ function stopSync(){
 function poll(gk){
   Promise.all([
     api("GET","/draws?gk=eq."+gk+"&select=*"),
-    api("GET","/games?gk=eq."+gk+"&select=max_draws")
+    api("GET","/games?gk=eq."+gk+"&select=max_draws"),
+    historyAdmin ? api("GET","/participants?gk=eq."+gk+"&select=*").catch(()=>null) : null
   ]).then(res=>{
     if(gk!==gameKey()) return;
+    if(historyAdmin){
+      if(res[2]){ participants=res[2]; renderParticipants(); }
+      else if(!participants.length){
+        renderParticipants();
+        document.getElementById("partMsg").textContent="Liste indisponible : exécute d’abord le SQL de la liste dans Supabase.";
+      }
+    }
     const draws=(res[0] || []).map(fromRow);
     const have=new Set(draws.map(d=>d.id));
     pending.forEach(d=>{ if(!have.has(d.id)) draws.push(d); });
@@ -525,12 +545,112 @@ function escapeHtml(value){
   }[c]));
 }
 
+// ---- Liste des participants ----
+let participants=[];
+
+function norm(s){
+  return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+}
+
+// Cherche une personne dans la liste (majuscules, accents et ordre prénom/nom ignorés).
+function findParticipant(rows,f,l){
+  const a=norm(f), b=norm(l);
+  return rows.find(r=>{
+    const x=norm(r.first_name), y=norm(r.last_name);
+    return (x===a && y===b) || (x===b && y===a);
+  });
+}
+
+function renderParticipants(){
+  const list=document.getElementById("partList");
+  list.textContent="";
+  if(!participants.length){
+    const e=document.createElement("div");
+    e.className="empty-history";
+    e.textContent="Aucun participant : personne ne pourra rejoindre cette partie.";
+    list.appendChild(e);
+    return;
+  }
+  participants.slice().sort((a,b)=>norm(a.last_name+a.first_name).localeCompare(norm(b.last_name+b.first_name)))
+    .forEach(p=>{
+      const row=document.createElement("div");
+      row.className="history-item";
+      row.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:10px";
+      const name=document.createElement("span");
+      name.className="history-name";
+      name.textContent=p.first_name+" "+p.last_name;
+      const del=document.createElement("button");
+      del.type="button";
+      del.className="secondary";
+      del.style.cssText="width:auto;padding:8px 12px";
+      del.textContent="Retirer";
+      del.onclick=()=>removeParticipant(p.id);
+      row.appendChild(name);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+}
+
+function addParticipant(){
+  const f=document.getElementById("partFirst").value.trim();
+  const l=document.getElementById("partLast").value.trim();
+  const msg=document.getElementById("partMsg");
+  if(!f || !l){ msg.textContent="Renseigne le prénom et le nom."; return; }
+  if(!cloudOk){ msg.textContent="La liste nécessite la synchronisation Supabase."; return; }
+  if(findParticipant(participants,f,l)){ msg.textContent="Cette personne est déjà dans la liste."; return; }
+  const row={
+    id:(crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random().toString(16).slice(2)),
+    gk:gameKey(), first_name:f, last_name:l
+  };
+  api("POST","/participants",row,{"Prefer":"return=minimal"}).then(()=>{
+    participants.push(row);
+    renderParticipants();
+    document.getElementById("partFirst").value="";
+    document.getElementById("partLast").value="";
+    msg.textContent=f+" "+l+" a été ajouté(e).";
+  }).catch(()=>{
+    msg.textContent="Ajout impossible : le SQL de la liste a-t-il bien été exécuté dans Supabase ?";
+  });
+}
+
+function removeParticipant(id){
+  api("DELETE","/participants?id=eq."+id).then(()=>{
+    participants=participants.filter(p=>p.id!==id);
+    renderParticipants();
+  }).catch(()=>{
+    document.getElementById("partMsg").textContent="Suppression impossible, réessaie.";
+  });
+}
+
 function join(){
   const first=document.getElementById("first").value.trim();
   const last=document.getElementById("last").value.trim();
   const code=document.getElementById("code").value.trim();
   const msg=document.getElementById("homeMsg");
   if(!first || !last || !code){ msg.textContent="Renseigne ton prénom, ton nom et le code de partie."; return; }
+
+  // L'administrateur (14 / 14) entre toujours. Les autres joueurs doivent
+  // être sur la liste des participants de la partie.
+  if((first==="14" && last==="14") || !dbReady()){ enterGame(first,last,code); return; }
+
+  const gk=code.toUpperCase().replace(/[^A-Z0-9_-]/g,"_");
+  const btn=document.getElementById("join");
+  btn.disabled=true;
+  msg.textContent="Vérification de la liste…";
+  api("GET","/participants?gk=eq."+gk+"&select=*").then(rows=>{
+    const p=findParticipant(rows || [],first,last);
+    if(!p){
+      msg.textContent="Tu n’es pas sur la liste des participants de cette partie. Demande à l’organisateur de t’ajouter.";
+      return;
+    }
+    enterGame(p.first_name,p.last_name,code);
+  }).catch(()=>{
+    msg.textContent="Impossible de vérifier la liste pour le moment, réessaie.";
+  }).then(()=>{ btn.disabled=false; });
+}
+
+function enterGame(first,last,code){
+  const msg=document.getElementById("homeMsg");
 
   // Le prénom ET le nom doivent être exactement "14" pour afficher
   // l'historique des autres joueurs de la partie.
@@ -560,6 +680,7 @@ function join(){
 document.getElementById("join").onclick=join;
 document.getElementById("saveDrawLimit").onclick=saveDrawLimit;
 document.getElementById("resetGameAdmin").onclick=resetGameAdmin;
+document.getElementById("addPart").onclick=addParticipant;
 
 function draw(){
   drawLimit=getDrawLimit();
