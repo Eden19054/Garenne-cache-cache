@@ -801,6 +801,129 @@ document.getElementById("reset").onclick=()=>{
   document.querySelectorAll(".role").forEach(x=>x.classList.toggle("active",x.dataset.role==="hide"));
   window.scrollTo({top:0,behavior:"smooth"});
 };
+</script><script>
+// ===== Liste des administrateurs (gérée uniquement par 14 / 14) =====
+(function(){
+  const estChef=(f,l)=>f==="14" && l==="14";
+  // Le ":" ne peut pas exister dans un code de partie : aucun mélange avec les participants.
+  const cleAdmin=gk=>"ADMIN:"+gk;
+  const lireAdmins=gk=>api("GET","/participants?gk=eq."+encodeURIComponent(cleAdmin(gk))+"&select=*");
+  let admins=[], adminEnAttente=false;
+
+  // Bloc ajouté tout en bas du panneau
+  const box=document.createElement("div");
+  box.className="field hidden";
+  box.style.marginTop="22px";
+  box.innerHTML=`
+    <label>Liste des administrateurs</label>
+    <div class="grid">
+      <input id="admFirst" placeholder="Prénom" autocomplete="off">
+      <input id="admLast" placeholder="Nom" autocomplete="off">
+    </div>
+    <button id="addAdm" type="button" style="margin-top:8px">Ajouter un administrateur</button>
+    <div id="admMsg" class="note"></div>
+    <div id="admList" class="history-list"></div>`;
+  document.getElementById("historyPanel").appendChild(box);
+  const el=id=>document.getElementById(id);
+
+  function afficher(){
+    const list=el("admList");
+    list.textContent="";
+    if(!admins.length){
+      const e=document.createElement("div");
+      e.className="empty-history";
+      e.textContent="Aucun administrateur ajouté.";
+      list.appendChild(e);
+      return;
+    }
+    admins.forEach(a=>{
+      const row=document.createElement("div");
+      row.className="history-item";
+      row.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:10px";
+      const name=document.createElement("span");
+      name.className="history-name";
+      name.textContent=a.first_name+" "+a.last_name;
+      const del=document.createElement("button");
+      del.type="button";
+      del.className="secondary";
+      del.style.cssText="width:auto;padding:8px 12px";
+      del.textContent="Retirer";
+      del.onclick=()=>retirer(a.id);
+      row.append(name,del);
+      list.appendChild(row);
+    });
+  }
+
+  function charger(){
+    const gk=gameKey();
+    lireAdmins(gk).then(rows=>{
+      if(gk!==gameKey()) return;
+      admins=rows || [];
+      afficher();
+    }).catch(()=>{ el("admMsg").textContent="Liste indisponible, réessaie."; });
+  }
+
+  function ajouter(){
+    if(!estChef(playerFirst,playerLast)) return;
+    const f=el("admFirst").value.trim(), l=el("admLast").value.trim();
+    const msg=el("admMsg");
+    if(!f || !l){ msg.textContent="Renseigne le prénom et le nom."; return; }
+    if(!cloudOk){ msg.textContent="La liste nécessite la synchronisation Supabase."; return; }
+    if(estChef(f,l) || findParticipant(admins,f,l)){ msg.textContent="Cette personne est déjà administrateur."; return; }
+    const row={
+      id:(crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random().toString(16).slice(2)),
+      gk:cleAdmin(gameKey()), first_name:f, last_name:l
+    };
+    api("POST","/participants",row,{"Prefer":"return=minimal"}).then(()=>{
+      el("admFirst").value="";
+      el("admLast").value="";
+      msg.textContent=f+" "+l+" est maintenant administrateur.";
+      charger();
+    }).catch(()=>{ msg.textContent="Ajout impossible, réessaie."; });
+  }
+
+  function retirer(id){
+    if(!estChef(playerFirst,playerLast)) return;
+    api("DELETE","/participants?id=eq."+id).then(charger)
+      .catch(()=>{ el("admMsg").textContent="Suppression impossible, réessaie."; });
+  }
+  el("addAdm").onclick=ajouter;
+
+  // Le bloc n'est visible que pour 14 / 14
+  const ancienRender=renderHistory;
+  renderHistory=function(){
+    ancienRender();
+    box.classList.toggle("hidden", !(historyAdmin && estChef(playerFirst,playerLast)));
+  };
+
+  const ancienSync=startSync;
+  startSync=function(){
+    if(adminEnAttente) historyAdmin=true;
+    ancienSync();
+    admins=[];
+    el("admMsg").textContent="";
+    afficher();
+    if(cloudOk && estChef(playerFirst,playerLast)) charger();
+  };
+
+  // Connexion : un administrateur de la liste obtient la version 14 / 14
+  el("join").onclick=function(){
+    const first=el("first").value.trim(), last=el("last").value.trim(), code=el("code").value.trim();
+    if(!first || !last || !code || estChef(first,last) || !dbReady()){ join(); return; }
+    const gk=code.toUpperCase().replace(/[^A-Z0-9_-]/g,"_");
+    const btn=el("join");
+    btn.disabled=true;
+    lireAdmins(gk).then(rows=>{
+      btn.disabled=false;
+      const a=findParticipant(rows || [],first,last);
+      if(!a){ join(); return; }
+      adminEnAttente=true;
+      enterGame(a.first_name,a.last_name,code);
+      adminEnAttente=false;
+      el("hello").textContent=`Mode administrateur · partie ${gameCode}`;
+    }).catch(()=>{ btn.disabled=false; join(); });
+  };
+})();
 </script>
 </body>
 </html>
