@@ -801,7 +801,8 @@ document.getElementById("reset").onclick=()=>{
   document.querySelectorAll(".role").forEach(x=>x.classList.toggle("active",x.dataset.role==="hide"));
   window.scrollTo({top:0,behavior:"smooth"});
 };
-</script><script>
+</script>
+  <script>
 // ===== Liste des administrateurs (gérée uniquement par 14 / 14) =====
 (function(){
   const estChef=(f,l)=>f==="14" && l==="14";
