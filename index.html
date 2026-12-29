@@ -85,6 +85,19 @@ button:disabled{opacity:.45;cursor:not-allowed;transform:none}
 .history-meta,.empty-history{font-size:13px;color:var(--muted)}
 .sync{font-size:12px;color:#819087;margin-top:6px}
 .sync.warn{color:var(--danger)}
+.draw-summary{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;font-size:13px}
+.draw-summary span{padding:5px 11px;border-radius:999px;background:#ffffff0d;color:var(--muted)}
+.draw-summary b{color:var(--text)}
+.draw-summary .s-bonus{color:#8fca78}.draw-summary .s-malus{color:#ee7a6b}.draw-summary .s-defi{color:#e8a33d}
+.draw-item{--kc:#ffffff40;padding:14px 16px;border-radius:14px;background:#0a140e;border:1px solid #ffffff12;border-left:4px solid var(--kc);margin-bottom:10px}
+.draw-item.bonus{--kc:#8fca78}.draw-item.malus{--kc:#ee7a6b}.draw-item.defi{--kc:#e8a33d}
+.draw-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.draw-who{font-weight:800}
+.draw-pill{font-size:11px;font-weight:900;letter-spacing:.1em;padding:3px 10px;border-radius:999px;color:var(--kc);border:1px solid var(--kc)}
+.draw-title{margin-top:8px;font-size:17px;font-weight:800}
+.draw-effect{margin-top:8px;padding:10px 12px;border-radius:10px;background:#ffffff0a;font-size:14px;line-height:1.5}
+.draw-effect b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.draw-meta{margin-top:8px;font-size:12px;color:var(--muted)}
 @keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
 @media(max-width:650px){.grid,.roles,.actions{grid-template-columns:1fr}.card{padding:25px}.topbar{align-items:flex-start}}
 </style>
@@ -527,16 +540,33 @@ function renderHistory(){
     return;
   }
 
-  list.innerHTML=history.slice().reverse().map(item=>`
-    <div class="history-item">
-      <div class="history-head">
-        <div class="history-name">${escapeHtml(item.first)} ${escapeHtml(item.last)}</div>
-        <div class="history-kind">${escapeHtml(item.kind)}</div>
+  // Explication de chaque tirage : on la retrouve à partir du titre.
+  const byTitle=new Map(challenges.map(c=>[c.title,c]));
+  const kindClass=k=>k==="BONUS" ? "bonus" : k==="MALUS" ? "malus" : "defi";
+  const n={bonus:0,malus:0,defi:0};
+  history.forEach(h=>{ n[kindClass(h.kind)]++; });
+
+  const summary=`<div class="draw-summary">
+    <span><b>${history.length}</b> tirage${history.length>1?"s":""}</span>
+    <span class="s-bonus">${n.bonus} bonus</span>
+    <span class="s-malus">${n.malus} malus</span>
+    <span class="s-defi">${n.defi} défi${n.defi>1?"s":""}</span>
+  </div>`;
+
+  list.innerHTML=summary+history.slice().reverse().map(item=>{
+    const c=byTitle.get(item.title);
+    const effect=c ? `<div class="draw-effect"><b>Ce que ça fait</b>${escapeHtml(c.text)}</div>` : "";
+    return `
+    <div class="draw-item ${kindClass(item.kind)}">
+      <div class="draw-top">
+        <div class="draw-who">${escapeHtml(item.first)} ${escapeHtml(item.last)}</div>
+        <div class="draw-pill">${escapeHtml(item.kind)}</div>
       </div>
-      <div class="history-title">${escapeHtml(item.title)}</div>
-      <div class="history-meta">Tirage n°${item.number} · ${escapeHtml(item.time)}</div>
-    </div>
-  `).join("");
+      <div class="draw-title">${escapeHtml(item.title)}</div>
+      ${effect}
+      <div class="draw-meta">Tirage n°${item.number} · ${escapeHtml(item.time)}</div>
+    </div>`;
+  }).join("");
 }
 
 function escapeHtml(value){
